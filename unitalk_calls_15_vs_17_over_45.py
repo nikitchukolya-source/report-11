@@ -368,11 +368,14 @@ def build_report():
     )
 
     for name, count_15, count_17 in rows:
-        text += (
-            f"{html.escape(name):<18} "
-            f"{count_15:>5} "
-            f"{count_17:>5}\n"
-        )
+        if bool(name.split()) and name.split()[0].lower() in day_off:
+            text += f"{html.escape(name):<18} {'вихідний':>11}\n"
+        else:
+            text += (
+                f"{html.escape(name):<18} "
+                f"{count_15:>5} "
+                f"{count_17:>5}\n"
+            )
 
     text += "</pre>"
 

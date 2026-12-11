@@ -344,9 +344,11 @@ def build_report():
     )
 
     for name, count in rows:
+        is_off = bool(name.split()) and name.split()[0].lower() in day_off
+        value = "вихідний" if is_off else str(count)
         text += (
             f"{html.escape(name):<20} "
-            f"{count:>5}\n"
+            f"{value:>5}\n"
         )
 
     text += "</pre>"
