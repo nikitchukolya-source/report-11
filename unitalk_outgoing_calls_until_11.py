@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import html
 import os
 from datetime import datetime, time
@@ -51,6 +52,19 @@ EXCLUDED_MANAGERS = {
     "Ткаченко",
     "Січкар",
     "Толста",
+}
+
+# Графік відпусток (Google Sheets, доступний за посиланням без входу).
+DAY_OFF_SHEET_CSV_URL = (
+    "https://docs.google.com/spreadsheets/d/"
+    "1cBWJDJkpT-40tWgFYKthHqPW0w5qiJ3A3V-Rgb6i45Q/export"
+    "?format=csv&gid=1712221918"
+)
+
+DAY_OFF_LABELS = {
+    "Л": "лікарняний",
+    "Від": "відпустка",
+    "ВЧ": "вихідний за чергування",
 }
 
 
@@ -141,6 +155,38 @@ def get_calls(date_from, date_to):
         offset += 1000
 
     return calls
+
+
+def get_day_off_today():
+    """
+    Хто сьогодні вихідний (лікарняний / відпустка / вихідний за чергування)
+    за графіком з Google Sheets. Повертає {прізвище в нижньому регістрі: причина}.
+    Якщо таблиця недоступна — повертає {}, звіт по дзвінках через це не ламається.
+    """
+    try:
+        response = requests.get(DAY_OFF_SHEET_CSV_URL, timeout=15)
+        response.raise_for_status()
+        rows = list(csv.reader(response.text.splitlines()))
+
+        today = datetime.now(KYIV_TZ).date()
+        col = 2 + (today - today.replace(month=1, day=1)).days
+
+        result = {}
+        for row in rows[2:]:
+            name = " ".join(row[1].split()) if len(row) > 1 else ""
+            if not name:
+                break
+
+            code = row[col].strip() if len(row) > col else ""
+            label = DAY_OFF_LABELS.get(code)
+            if not label:
+                continue
+
+            result[name.split()[0].lower()] = label
+
+        return result
+    except Exception:
+        return {}
 
 
 # =====================================================================
@@ -273,9 +319,25 @@ def build_report():
         )
     )
 
+    day_off = get_day_off_today()
+    off_rows = [
+        (name, day_off[name.split()[0].lower()])
+        for name, *_ in rows
+        if name.split() and name.split()[0].lower() in day_off
+    ]
+
     text = (
         f"📞 <b>Всі дзвінки на 11:00</b>\n"
         f"<b>{today.strftime('%d.%m.%Y')}</b>\n\n"
+    )
+
+    if off_rows:
+        text += "🏖 <b>Вихідні сьогодні:</b>\n"
+        for name, reason in off_rows:
+            text += f"{html.escape(name)} — {html.escape(reason)}\n"
+        text += "\n"
+
+    text += (
         f"<pre>"
         f"{'Менеджер':<20} {'на 11':>5}\n"
         f"{'-' * 26}\n"
